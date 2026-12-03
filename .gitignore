@@ -22,6 +22,12 @@ var/
 wheels/
 share/python-wheels/
 *.egg-info/
+
+# The generic Python lib/ rule must not hide frontend source code.
+!frontend/
+!frontend/src/
+!frontend/src/lib/
+!frontend/src/lib/*.ts
 .installed.cfg
 *.egg
 MANIFEST
@@ -210,6 +216,14 @@ tempCodeRunnerFile.py
 
 # Ruff stuff:
 .ruff_cache/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Local uploaded files
+backend/storage/
 
 # PyPI configuration file
 .pypirc

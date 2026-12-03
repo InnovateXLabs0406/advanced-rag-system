@@ -1,0 +1,109 @@
+
+services:
+  backend:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    container_name: advanced-rag-backend
+    restart: unless-stopped
+
+    environment:
+      RAG_ENVIRONMENT: docker
+      RAG_DATABASE_HOST: postgres
+      RAG_DATABASE_PORT: 5432
+      RAG_DATABASE_NAME: ${POSTGRES_DB:-advanced_rag}
+      RAG_DATABASE_USER: ${POSTGRES_USER:-rag_user}
+      RAG_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Postgres password is not set in .env file}
+      RAG_OPENSEARCH_URL: https://opensearch:9200
+      RAG_OPENSEARCH_USERNAME: admin
+      RAG_OPENSEARCH_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:?Set OPENSEARCH_INITIAL_ADMIN_PASSWORD in your .env file}
+      RAG_OPENSEARCH_VERIFY_CERTS: "false"
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+
+    networks:
+      - rag_network
+
+  postgres:
+    image: postgres:18.7
+    container_name: advanced-rag-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-advanced_rag}
+      POSTGRES_USER: ${POSTGRES_USER:-rag_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Postgres password is not set in .env file}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rag_user} -d ${POSTGRES_DB:-advanced_rag}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - rag_network
+
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1
+    container_name: advanced-rag-opensearch
+    restart: unless-stopped
+
+    environment:
+      discovery.type: single-node
+      cluster.name: advanced-rag-cluster
+      node.name: advanced-rag-node
+      bootstrap.memory_lock: "true"
+
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:?Set OPENSEARCH_INITIAL_ADMIN_PASSWORD in your .env file}
+
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+
+    ports:
+      - "127.0.0.1:9200:9200"
+
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'curl -k -s -u "admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD}" https://localhost:9200/_cluster/health | grep -qE "\"status\":\"(green|yellow)\""'
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+    networks:
+      - rag_network
+
+volumes:
+  postgres_data:
+    name: advanced-rag-postgres-data
+
+  opensearch_data:
+    name: advanced-rag-opensearch-data
+
+networks:
+  rag_network:
+    name: advanced-rag-network
+    driver: bridge
