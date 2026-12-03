@@ -22,6 +22,12 @@ var/
 wheels/
 share/python-wheels/
 *.egg-info/
+
+# The generic Python lib/ rule must not hide frontend source code.
+!frontend/
+!frontend/src/
+!frontend/src/lib/
+!frontend/src/lib/*.ts
 .installed.cfg
 *.egg
 MANIFEST
