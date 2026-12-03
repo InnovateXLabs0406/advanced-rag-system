@@ -1,0 +1,48 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type User } from "../../lib/api-client";
+import { clearAccessToken, getAccessToken, saveAccessToken } from "../../lib/auth";
+
+type AuthContextValue = {
+  user: User | null;
+  token: string | null;
+  isLoading: boolean;
+  error: string | null;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string) => Promise<void>;
+  logout: () => void;
+};
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState(getAccessToken);
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(Boolean(token));
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    api.me(token).then(setUser).catch(() => { clearAccessToken(); setToken(null); }).finally(() => setIsLoading(false));
+  }, [token]);
+
+  const login = async (email: string, password: string) => {
+    setError(null);
+    try { const result = await api.login(email, password); saveAccessToken(result.access_token); setToken(result.access_token); setUser(await api.me(result.access_token)); }
+    catch (cause) { const message = cause instanceof Error ? cause.message : "Unable to sign in."; setError(message); throw cause; }
+  };
+
+  const register = async (email: string, password: string) => {
+    setError(null);
+    try { await api.register(email, password); await login(email, password); }
+    catch (cause) { const message = cause instanceof Error ? cause.message : "Unable to create account."; setError(message); throw cause; }
+  };
+
+  const value = useMemo(() => ({ user, token, isLoading, error, login, register, logout: () => { clearAccessToken(); setToken(null); setUser(null); } }), [user, token, isLoading, error]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used inside AuthProvider");
+  return context;
+}
