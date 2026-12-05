@@ -10,6 +10,7 @@ from app.infrastructure.database.base import Base
 
 if TYPE_CHECKING:
     from app.modules.auth.models import User
+    from app.modules.ingestion.models import DocumentChunk, IngestionJob
     from app.modules.workspaces.models import Workspace
 
 
@@ -37,3 +38,9 @@ class Document(Base):
 
     workspace: Mapped["Workspace"] = relationship(back_populates="documents")
     owner: Mapped["User"] = relationship(back_populates="documents")
+    ingestion_jobs: Mapped[list["IngestionJob"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+    chunks: Mapped[list["DocumentChunk"]] = relationship(
+        cascade="all, delete-orphan", foreign_keys="DocumentChunk.document_id"
+    )

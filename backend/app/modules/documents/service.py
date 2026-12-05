@@ -4,10 +4,12 @@ from uuid import UUID, uuid4
 from fastapi import UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.infrastructure.storage.local import LocalStorage
 from app.modules.documents.models import Document
 from app.modules.documents.schemas import DocumentUpdateRequest
+from app.modules.ingestion.models import IngestionJob, IngestionJobStatus
 
 CONTENT_TYPES_BY_EXTENSION = {
     ".csv": {"text/csv", "application/csv", "text/plain"},
@@ -91,22 +93,36 @@ async def create_document(
     )
     session.add(document)
     try:
+        await session.flush()
+        ingestion_job = IngestionJob(
+            document_id=document.id,
+            workspace_id=workspace_id,
+            status=IngestionJobStatus.PENDING,
+        )
+        session.add(ingestion_job)
         await session.commit()
     except Exception:
         await session.rollback()
         await storage.delete(storage_key)
         raise
     await session.refresh(document)
+    document.ingestion_job_id = ingestion_job.id
     return document
 
 
 async def list_documents(session: AsyncSession, workspace_id: UUID) -> list[Document]:
     result = await session.scalars(
         select(Document)
+        .options(selectinload(Document.ingestion_jobs))
         .where(Document.workspace_id == workspace_id)
         .order_by(Document.created_at.desc())
     )
-    return list(result)
+    documents = list(result)
+    for document in documents:
+        if document.ingestion_jobs:
+            latest_job = max(document.ingestion_jobs, key=lambda job: job.created_at)
+            document.ingestion_job_id = latest_job.id
+    return documents
 
 
 async def get_document(

@@ -14,6 +14,7 @@ class DocumentResponse(BaseModel):
     content_type: str
     size_bytes: int
     status: str
+    ingestion_job_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 

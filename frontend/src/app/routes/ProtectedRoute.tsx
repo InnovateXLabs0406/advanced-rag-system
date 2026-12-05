@@ -1,10 +1,18 @@
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth/AuthProvider";
-import { useRouter } from "./router";
+import { LoadingState } from "../ui/LoadingState";
 
 export function ProtectedRoute() {
   const { token, isLoading } = useAuth();
-  const { navigate } = useRouter();
-  if (isLoading) return <main className="centered"><p>Restoring your session…</p></main>;
-  if (!token) { navigate("/login"); return null; }
-  return null;
+  const location = useLocation();
+  if (isLoading) return <LoadingState label="Restoring your session…" />;
+  if (!token) return <Navigate to="/login" replace state={{ from: location }} />;
+  return <Outlet />;
+}
+
+export function PublicOnlyRoute() {
+  const { token, isLoading } = useAuth();
+  if (isLoading) return <LoadingState label="Loading…" />;
+  if (token) return <Navigate to="/app" replace />;
+  return <Outlet />;
 }

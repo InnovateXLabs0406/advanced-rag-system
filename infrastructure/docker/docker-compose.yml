@@ -18,6 +18,10 @@ services:
       RAG_OPENSEARCH_USERNAME: admin
       RAG_OPENSEARCH_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:?Set OPENSEARCH_INITIAL_ADMIN_PASSWORD in your .env file}
       RAG_OPENSEARCH_VERIFY_CERTS: "false"
+      RAG_STORAGE_PATH: /app/storage
+
+    volumes:
+      - rag_storage:/app/storage
 
     ports:
       - "127.0.0.1:8000:8000"
@@ -28,6 +32,35 @@ services:
       opensearch:
         condition: service_healthy
 
+    networks:
+      - rag_network
+
+  ingestion-worker:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    container_name: advanced-rag-ingestion-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.ingestion_worker"]
+    environment:
+      RAG_ENVIRONMENT: docker
+      RAG_DATABASE_HOST: postgres
+      RAG_DATABASE_PORT: 5432
+      RAG_DATABASE_NAME: ${POSTGRES_DB:-advanced_rag}
+      RAG_DATABASE_USER: ${POSTGRES_USER:-rag_user}
+      RAG_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Postgres password is not set in .env file}
+      RAG_STORAGE_PATH: /app/storage
+      RAG_OPENSEARCH_URL: https://opensearch:9200
+      RAG_OPENSEARCH_USERNAME: admin
+      RAG_OPENSEARCH_PASSWORD: ${OPENSEARCH_INITIAL_ADMIN_PASSWORD:?Set OPENSEARCH_INITIAL_ADMIN_PASSWORD in your .env file}
+      RAG_OPENSEARCH_VERIFY_CERTS: "false"
+    volumes:
+      - rag_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
     networks:
       - rag_network
 
@@ -102,6 +135,9 @@ volumes:
 
   opensearch_data:
     name: advanced-rag-opensearch-data
+
+  rag_storage:
+    name: advanced-rag-storage
 
 networks:
   rag_network:

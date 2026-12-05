@@ -33,3 +33,9 @@ class LocalStorage:
     async def delete(self, key: str) -> None:
         path = self._path_for_key(key)
         await asyncio.to_thread(path.unlink, missing_ok=True)
+
+    async def get(self, key: str) -> bytes:
+        """Read an object while enforcing the same storage-root boundary as writes."""
+
+        path = self._path_for_key(key)
+        return await asyncio.to_thread(path.read_bytes)

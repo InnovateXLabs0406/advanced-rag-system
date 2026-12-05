@@ -1,0 +1,12 @@
+import { useState, type FormEvent } from "react";
+import { useAuth } from "../auth/AuthProvider";
+import { useWorkspace } from "../workspace/WorkspaceContext";
+import { api, type ChatResponse } from "../../lib/api-client";
+
+type Message = { role: "user" | "assistant"; content: string; sources?: ChatResponse["citations"] };
+
+export function ChatPage() {
+  const { token } = useAuth(); const { workspace } = useWorkspace(); const [message, setMessage] = useState(""); const [messages, setMessages] = useState<Message[]>([]); const [error, setError] = useState<string>(); const [loading, setLoading] = useState(false);
+  async function submit(event: FormEvent) { event.preventDefault(); const text = message.trim(); if (!token || !workspace || !text) return; setMessage(""); setError(undefined); setMessages(previous => [...previous, { role: "user", content: text }]); setLoading(true); try { const response = await api.chat(token, workspace.id, text); setMessages(previous => [...previous, { role: "assistant", content: response.answer, sources: response.citations }]); } catch (err) { setError(err instanceof Error ? err.message : "Chat request failed."); } finally { setLoading(false); } }
+  return <section aria-labelledby="chat-title"><div className="page-heading"><div><p className="eyebrow">Grounded chat</p><h1 id="chat-title">Ask your documents</h1><p className="muted">Answers will be generated from {workspace?.name ?? "the selected workspace"}.</p></div></div><div className="chat-panel panel"><div className="messages" aria-live="polite">{!messages.length && <p className="muted">Ask a question to start a grounded conversation.</p>}{messages.map((item, index) => <div className={`message message-${item.role}`} key={index}><small>{item.role === "user" ? "You" : "RAG Studio"}</small><p>{item.content}</p>{item.sources?.length ? <small>Sources: {item.sources.map(source => source.filename ?? source.id).join(", ")}</small> : null}</div>)}{loading && <p className="muted">Thinking…</p>}</div><form className="chat-form" onSubmit={submit}><input aria-label="Chat message" value={message} onChange={event => setMessage(event.target.value)} placeholder="What do the documents say about…" disabled={loading || !workspace} /><button className="primary-button" disabled={loading || !workspace || !message.trim()}>Send</button></form></div>{error && <p className="error" role="alert">{error}</p>}</section>;
+}

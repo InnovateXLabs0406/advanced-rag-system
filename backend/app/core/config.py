@@ -32,11 +32,15 @@ class Settings(BaseSettings):
     opensearch_password: str | None = None
     opensearch_verify_certs: bool = False
     opensearch_timeout: float = 5.0
+    opensearch_index: str = "rag-chunks-v1"
     jwt_secret_key: str = "development-only-change-this-secret"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
     storage_path: str = "storage"
     max_upload_size_bytes: int = 10 * 1024 * 1024
+    ingestion_max_attempts: int = 3
+    ingestion_chunk_size: int = 1000
+    ingestion_chunk_overlap: int = 150
 
     @property
     def cors_origin_list(self) -> list[str]:

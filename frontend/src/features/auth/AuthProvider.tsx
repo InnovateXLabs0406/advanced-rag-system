@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type User } from "../../lib/api-client";
 import { clearAccessToken, getAccessToken, saveAccessToken } from "../../lib/auth";
 
@@ -25,19 +25,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.me(token).then(setUser).catch(() => { clearAccessToken(); setToken(null); }).finally(() => setIsLoading(false));
   }, [token]);
 
-  const login = async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string) => {
     setError(null);
     try { const result = await api.login(email, password); saveAccessToken(result.access_token); setToken(result.access_token); setUser(await api.me(result.access_token)); }
     catch (cause) { const message = cause instanceof Error ? cause.message : "Unable to sign in."; setError(message); throw cause; }
-  };
+  }, []);
 
-  const register = async (email: string, password: string) => {
+  const register = useCallback(async (email: string, password: string) => {
     setError(null);
     try { await api.register(email, password); await login(email, password); }
     catch (cause) { const message = cause instanceof Error ? cause.message : "Unable to create account."; setError(message); throw cause; }
-  };
+  }, [login]);
 
-  const value = useMemo(() => ({ user, token, isLoading, error, login, register, logout: () => { clearAccessToken(); setToken(null); setUser(null); } }), [user, token, isLoading, error]);
+  const logout = useCallback(() => { clearAccessToken(); setToken(null); setUser(null); }, []);
+  const value = useMemo(() => ({ user, token, isLoading, error, login, register, logout }), [user, token, isLoading, error, login, register, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.infrastructure.database.base import Base
 from app.modules.auth.models import User  # noqa: F401
 from app.modules.documents.models import Document  # noqa: F401
+from app.modules.ingestion.models import DocumentChunk, IngestionJob  # noqa: F401
 from app.modules.workspaces.models import Workspace, WorkspaceMembership  # noqa: F401
 
 config = context.config
