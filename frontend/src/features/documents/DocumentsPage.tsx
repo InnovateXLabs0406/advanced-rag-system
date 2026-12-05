@@ -6,9 +6,10 @@ import { api, type Document } from "../../lib/api-client";
 
 function JobStatus({ jobId, token }: { jobId: string; token: string }) {
   const query = useQuery({ queryKey: ["ingestion-job", jobId], queryFn: () => api.ingestionJob(token, jobId), refetchInterval: data => data.state.data?.status === "completed" || data.state.data?.status === "failed" ? false : 1500 });
-  if (query.isPending) return <span className="badge">Checking…</span>;
+  if (query.isPending) return <div className="ingestion-progress"><div className="progress-track progress-indeterminate"><div className="progress-fill" /></div><span className="progress-label">Starting...</span></div>;
   if (query.isError) return <span className="badge badge-error">Status unavailable</span>;
-  return <span className={`badge badge-${query.data.status}`}>{query.data.status}</span>;
+  const progress = query.data.progress_percent;
+  return <div className="ingestion-progress"><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label={`${progress}% processed`}><div className={`progress-fill progress-${query.data.status}`} style={{ width: `${progress}%` }} /></div><span className={`progress-label progress-text-${query.data.status}`}>{progress}% · {query.data.status}</span></div>;
 }
 
 export function DocumentsPage() {

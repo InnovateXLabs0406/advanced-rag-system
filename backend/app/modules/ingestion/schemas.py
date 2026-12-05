@@ -19,6 +19,7 @@ class IngestionJobResponse(BaseModel):
     document_id: UUID
     workspace_id: UUID
     status: IngestionJobStatusSchema
+    progress_percent: int
     attempts: int
     error_message: str | None
     started_at: datetime | None

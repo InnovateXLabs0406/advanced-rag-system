@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.infrastructure.storage.local import LocalStorage
 from app.modules.documents.models import Document
@@ -58,7 +58,7 @@ class IngestionWorker:
 
         job = await session.scalar(
             select(IngestionJob)
-            .options(joinedload(IngestionJob.document))
+            .options(selectinload(IngestionJob.document))
             .where(
                 IngestionJob.status == IngestionJobStatus.PENDING,
                 IngestionJob.attempts < self.max_attempts,
@@ -68,11 +68,13 @@ class IngestionWorker:
         )
         if job is None:
             return None
+        job_id = job.id
 
         job.status = IngestionJobStatus.PROCESSING
         job.attempts += 1
         job.started_at = datetime.now(UTC)
         job.error_message = None
+        job.progress_percent = 5
         job.document.status = IngestionJobStatus.PROCESSING
         await session.commit()
 
@@ -80,20 +82,29 @@ class IngestionWorker:
             content = await self.storage.get(job.document.storage_key)
             loader = self.loader_registry.for_filename(job.document.filename)
             pages = loader.load(content)
+            job.progress_percent = 25
+            await session.commit()
             chunks = self.chunker.chunk(
                 pages,
                 document_id=job.document.id,
                 workspace_id=job.document.workspace_id,
                 filename=job.document.filename,
             )
+            job.progress_percent = 45
+            await session.commit()
+            job.progress_percent = 60
+            await session.commit()
             await self.chunk_sink.replace_chunks(job.document, chunks)
+            job.progress_percent = 90
+            await session.commit()
             if self.on_chunks is not None:
                 await self.on_chunks(job.document, chunks)
         except Exception as exc:
             await session.rollback()
-            return await self._record_failure(session, job.id, str(exc))
+            return await self._record_failure(session, job_id, str(exc))
 
         job.status = IngestionJobStatus.COMPLETED
+        job.progress_percent = 100
         job.completed_at = datetime.now(UTC)
         job.document.status = IngestionJobStatus.COMPLETED
         await session.commit()
@@ -111,6 +122,7 @@ class IngestionWorker:
             raise RuntimeError(f"Ingestion job {job_id} disappeared while recording failure")
         terminal = job.attempts >= self.max_attempts
         job.status = IngestionJobStatus.FAILED if terminal else IngestionJobStatus.PENDING
+        job.progress_percent = job.progress_percent if terminal else 0
         job.document.status = "failed" if terminal else "pending"
         job.error_message = error_message[:2000]
         await session.commit()
@@ -135,3 +147,15 @@ async def process_pending_job(
         max_attempts=max_attempts,
     )
     return await worker.process_next(session)
+
+
+async def reset_processing_jobs(session: AsyncSession) -> int:
+    """Return interrupted jobs to the queue after a worker restart."""
+
+    result = await session.execute(
+        update(IngestionJob)
+        .where(IngestionJob.status == IngestionJobStatus.PROCESSING)
+        .values(status=IngestionJobStatus.PENDING, progress_percent=0)
+    )
+    await session.commit()
+    return result.rowcount

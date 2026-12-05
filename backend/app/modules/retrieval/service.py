@@ -77,7 +77,13 @@ async def search_workspace(
         return await _search_postgres(session, workspace_id, request_query, top_k)
 
     provider = embedding_provider or DeterministicEmbeddingProvider()
-    vector = provider.embed(request_query)
+    provider_degraded = False
+    try:
+        vector = await _embed(provider, request_query)
+    except Exception:
+        provider = DeterministicEmbeddingProvider()
+        vector = provider.embed(request_query)
+        provider_degraded = True
     index = getattr(settings, "opensearch_index", DEFAULT_INDEX)
     workspace_filter = {"term": {"workspace_id": str(workspace_id)}}
 
@@ -112,7 +118,7 @@ async def search_workspace(
     try:
         response = await asyncio.to_thread(do_search)
         hits = (response.get("hits") or {}).get("hits") or []
-        return [_result_from_hit(hit) for hit in hits], provider.name, False
+        return [_result_from_hit(hit) for hit in hits], provider.name, provider_degraded
     except Exception:
         if session is not None:
             return await _search_postgres(session, workspace_id, request_query, top_k)
@@ -142,3 +148,10 @@ async def _search_postgres(
         )
         for chunk in result
     ], "postgresql-lexical-fallback", True
+
+
+async def _embed(provider: EmbeddingProvider, text: str) -> list[float]:
+    aembed = getattr(provider, "aembed", None)
+    if aembed is not None:
+        return await aembed(text)
+    return provider.embed(text)

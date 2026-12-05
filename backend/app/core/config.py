@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     ingestion_max_attempts: int = 3
     ingestion_chunk_size: int = 1000
     ingestion_chunk_overlap: int = 150
+    litellm_api_key: SecretStr | None = None
+    litellm_api_base: str | None = None
+    llm_model: str | None = None
+    embedding_model: str | None = None
+    llm_max_tokens: int = 800
+    llm_temperature: float = 0.1
+    litellm_timeout: float = 60.0
 
     @property
     def cors_origin_list(self) -> list[str]:

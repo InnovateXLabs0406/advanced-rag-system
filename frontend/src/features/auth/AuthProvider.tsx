@@ -21,8 +21,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const handleExpired = () => {
+      clearAccessToken();
+      setToken(null);
+      setUser(null);
+      setError("Your session expired. Please sign in again.");
+    };
+    window.addEventListener("auth:expired", handleExpired);
+    return () => window.removeEventListener("auth:expired", handleExpired);
+  }, []);
+
+  useEffect(() => {
     if (!token) return;
-    api.me(token).then(setUser).catch(() => { clearAccessToken(); setToken(null); }).finally(() => setIsLoading(false));
+    api.me(token).then(setUser).catch(() => {
+      clearAccessToken();
+      setToken(null);
+      setUser(null);
+      setError("Your session expired. Please sign in again.");
+    }).finally(() => setIsLoading(false));
   }, [token]);
 
   const login = useCallback(async (email: string, password: string) => {
