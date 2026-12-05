@@ -36,6 +36,7 @@ class IngestionJob(Base):
     status: Mapped[str] = mapped_column(
         String(32), default=IngestionJobStatus.PENDING, server_default="pending"
     )
+    progress_percent: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

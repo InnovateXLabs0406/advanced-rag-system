@@ -6,8 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_user, get_db_session, require_workspace_membership
 from app.core.config import get_settings
 from app.modules.auth.models import User
+from app.modules.embeddings.service import create_embedding_provider
 from app.modules.generation.schemas import ChatRequest, ChatResponse
-from app.modules.generation.service import generate_dev_answer
+from app.modules.generation.service import generate_answer
 from app.modules.retrieval.service import search_workspace
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["chat"])
@@ -29,6 +30,7 @@ async def chat(
         workspace_id,
         request.question,
         request.top_k,
+        embedding_provider=create_embedding_provider(get_settings()),
         session=session,
     )
-    return generate_dev_answer(request.question, results, provider, degraded)
+    return await generate_answer(get_settings(), request.question, results, provider, degraded)

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import get_current_user, get_db_session, require_workspace_membership
 from app.core.config import get_settings
 from app.modules.auth.models import User
+from app.modules.embeddings.service import create_embedding_provider
 from app.modules.retrieval.schemas import SearchRequest, SearchResponse
 from app.modules.retrieval.service import search_workspace
 
@@ -28,6 +29,7 @@ async def search(
         workspace_id,
         request.query,
         request.top_k,
+        embedding_provider=create_embedding_provider(get_settings()),
         session=session,
     )
     return SearchResponse(

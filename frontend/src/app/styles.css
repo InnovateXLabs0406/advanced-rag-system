@@ -84,3 +84,13 @@ h1 {
   border-radius: 0.5rem;
   font-weight: 600;
 }
+ .ingestion-progress { min-width: 180px; display: grid; gap: 0.35rem; }
+ .progress-track { height: 0.45rem; overflow: hidden; border-radius: 999px; background: #e7e9ef; }
+ .progress-fill { height: 100%; border-radius: inherit; background: #5b61e8; transition: width 0.35s ease; }
+ .progress-completed { background: #1f9d68; }
+ .progress-failed { background: #d64b5b; }
+ .progress-indeterminate .progress-fill { width: 45%; animation: progress-slide 1.2s infinite ease-in-out; }
+ .progress-label { color: #687083; font-size: 0.75rem; text-transform: capitalize; }
+ .progress-text-completed { color: #1f7b58; }
+ .progress-text-failed { color: #b33c4b; }
+ @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(230%); } }
