@@ -1,4 +1,5 @@
 import asyncio
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +13,24 @@ from app.infrastructure.database.base import Base
 from app.infrastructure.storage.local import LocalStorage
 from app.main import app
 from app.modules.auth.models import User
+from app.modules.ingestion.models import IngestionJob
 from app.modules.workspaces.models import Workspace, WorkspaceMembership
+
+
+class FakeSearchClient:
+    def __init__(self, response: dict[str, object], raise_on_search: bool = False) -> None:
+        self.response = response
+        self.raise_on_search = raise_on_search
+        self.requests: list[dict[str, object]] = []
+
+    def search(self, *, index: str, body: dict[str, object]) -> dict[str, object]:
+        if self.raise_on_search:
+            raise ConnectionError("OpenSearch unavailable")
+        self.requests.append({"index": index, "body": body})
+        return self.response
+
+    def close(self) -> None:
+        return None
 
 
 @pytest.fixture(scope="module")
@@ -186,6 +204,22 @@ def test_workspace_document_upload_and_crud(client: TestClient) -> None:
     assert document["filename"] == "notes.txt"
     assert document["size_bytes"] == 9
     assert "storage_key" not in document
+    assert document["ingestion_job_id"]
+
+    async def read_ingestion_job() -> IngestionJob | None:
+        async with client.app.state.test_session_factory() as session:
+            return await session.scalar(
+                select(IngestionJob).where(IngestionJob.document_id == UUID(document_id))
+            )
+
+    ingestion_job = asyncio.run(read_ingestion_job())
+    assert ingestion_job is not None
+    job_response = client.get(
+        f"/api/v1/ingestion/jobs/{ingestion_job.id}", headers=headers
+    )
+    assert job_response.status_code == 200
+    assert job_response.json()["status"] == "pending"
+    assert job_response.json()["document_id"] == document_id
 
     listed = client.get(f"/api/v1/workspaces/{workspace_id}/documents", headers=headers)
     assert listed.status_code == 200
@@ -267,3 +301,97 @@ def test_document_upload_validation_and_workspace_isolation(client: TestClient) 
         f"/api/v1/workspaces/{other_workspace_id}/documents", headers=headers
     )
     assert denied.status_code == 403
+
+
+def test_workspace_search_and_chat_use_authorized_opensearch_chunks(client: TestClient) -> None:
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "new-user@example.com", "password": "correct-horse-battery-staple"},
+    )
+    headers = {"Authorization": f"Bearer {login_response.json()['access_token']}"}
+    workspace_response = client.post(
+        "/api/v1/workspaces",
+        json={"name": "Search workspace", "slug": "search-workspace"},
+        headers=headers,
+    )
+    workspace_id = workspace_response.json()["id"]
+    fake_client = FakeSearchClient(
+        {
+            "hits": {
+                "hits": [
+                    {
+                        "_id": "chunk-1",
+                        "_score": 0.91,
+                        "_source": {
+                            "chunk_id": "chunk-1",
+                            "document_id": "document-1",
+                            "workspace_id": workspace_id,
+                            "filename": "policy.txt",
+                            "content": "The retention period is seven years.",
+                            "metadata": {"page_number": 1},
+                        },
+                    }
+                ]
+            }
+        }
+    )
+    client.app.state.opensearch_client = fake_client
+
+    search_response = client.post(
+        f"/api/v1/workspaces/{workspace_id}/search",
+        headers=headers,
+        json={"query": "retention period", "top_k": 3},
+    )
+    assert search_response.status_code == 200
+    assert search_response.json()["results"][0]["filename"] == "policy.txt"
+    assert search_response.json()["degraded"] is False
+    body = fake_client.requests[0]["body"]
+    assert str(workspace_id) in str(body)
+
+    chat_response = client.post(
+        f"/api/v1/workspaces/{workspace_id}/chat",
+        headers=headers,
+        json={"question": "What is the retention period?"},
+    )
+    assert chat_response.status_code == 200
+    assert "seven years" in chat_response.json()["answer"]
+    assert chat_response.json()["citations"][0]["filename"] == "policy.txt"
+
+
+def test_retrieval_requires_workspace_membership_and_has_safe_fallback(client: TestClient) -> None:
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "new-user@example.com", "password": "correct-horse-battery-staple"},
+    )
+    headers = {"Authorization": f"Bearer {login_response.json()['access_token']}"}
+
+    async def create_private_workspace() -> Workspace:
+        async with client.app.state.test_session_factory() as session:
+            workspace = Workspace(name="Search private", slug="search-private")
+            session.add(workspace)
+            await session.commit()
+            return workspace
+
+    private_workspace = asyncio.run(create_private_workspace())
+    denied = client.post(
+        f"/api/v1/workspaces/{private_workspace.id}/search",
+        headers=headers,
+        json={"query": "secret"},
+    )
+    assert denied.status_code == 403
+
+    member_workspace = client.post(
+        "/api/v1/workspaces",
+        json={"name": "Fallback workspace", "slug": "fallback-workspace"},
+        headers=headers,
+    ).json()["id"]
+    client.app.state.opensearch_client = FakeSearchClient({}, raise_on_search=True)
+    fallback = client.post(
+        f"/api/v1/workspaces/{member_workspace}/chat",
+        headers=headers,
+        json={"question": "What is here?"},
+    )
+    assert fallback.status_code == 200
+    assert fallback.json()["degraded"] is True
+    assert fallback.json()["citations"] == []
+    assert "could not find indexed evidence" in fallback.json()["answer"]

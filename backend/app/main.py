@@ -5,8 +5,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.chat import router as chat_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.health import router as health_router
+from app.api.v1.ingestion import router as ingestion_router
+from app.api.v1.retrieval import router as retrieval_router
 from app.api.v1.workspaces import router as workspaces_router
 from app.core.config import get_settings
 from app.infrastructure.database import models as _database_models  # noqa: F401
@@ -51,6 +54,9 @@ def create_app() -> FastAPI:
     application.include_router(auth_router, prefix=settings.api_prefix)
     application.include_router(workspaces_router, prefix=settings.api_prefix)
     application.include_router(documents_router, prefix=settings.api_prefix)
+    application.include_router(ingestion_router, prefix=settings.api_prefix)
+    application.include_router(retrieval_router, prefix=settings.api_prefix)
+    application.include_router(chat_router, prefix=settings.api_prefix)
     return application
 
 
